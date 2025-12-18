@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>동물 대모험</title>
+
+<style>
+html, body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: black;
+    font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+}
+canvas {
+    position: fixed;
+    inset: 0;
+}
+
+/* 공통 버튼 */
+button {
+    padding: 16px 44px;
+    font-size: 20px;
+    border-radius: 28px;
+    border: none;
+    background: linear-gradient(135deg,#ff9f43,#ff6b6b);
+    color: white;
+}
+
+/* ---------- SETUP ---------- */
+#setup {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.9);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+}
+#setup-card {
+    background: white;
+    padding: 24px;
+    border-radius: 18px;
+    width: 85%;
+    max-width: 380px;
+    text-align: center;
+}
+.char-grid {
+    display: grid;
+    grid-template-columns: repeat(3,1fr);
+    gap: 10px;
+    margin: 14px 0;
+}
+.char {
+    font-size: 34px;
+    padding: 14px;
+    border-radius: 12px;
+    border: 2px solid #ccc;
+}
+.char.active {
+    border-color: #ff9f43;
+    background: #fff3e0;
+}
+
+/* ---------- MAIN ---------- */
+#main {
+    position: fixed;
+    inset: 0;
+    display: none;
+    background: linear-gradient(#0b3d0b,#1b5e20);
+}
+#title {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    font-size: 24px;
+    color: white;
+}
+#coin {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    font-size: 20px;
+    color: gold;
+}
+#hero {
+    position: absolute;
+    left: 50%;
+    top: 45%;
+    transform: translate(-50%,-50%);
+    font-size: 180px;
+    animation: float 2.5s ease-in-out infinite;
+}
+@keyframes float {
+    0%,100% { transform: translate(-50%,-50%) translateY(0); }
+    50% { transform: translate(-50%,-50%) translateY(-24px); }
+}
+#start {
+    position: absolute;
+    bottom: 36px;
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+/* ---------- HUD ---------- */
+#hud {
+    position: fixed;
+    top: 0;
+    width: 100%;
+    padding: 12px;
+    display: none;
+    color: white;
+}
+#hud-name { float: left; font-size: 20px; }
+#hud-right { float: right; text-align: right; }
+</style>
+</head>
+
+<body>
+
+<canvas id="cv"></canvas>
+
+<div id="setup">
+    <div id="setup-card">
+        <h2>동물 대모험</h2>
+        <input id="name"
+               placeholder="이름 입력"
+               maxlength="8"
+               style="width:100%;padding:12px;font-size:16px;text-align:center">
+        <div class="char-grid">
+            <div class="char active">🐶</div>
+            <div class="char">🐱</div>
+            <div class="char">🐯</div>
+            <div class="char">🐜</div>
+            <div class="char">🐻‍❄️</div>
+            <div class="char">🦒</div>
+        </div>
+        <button id="next">다음</button>
+    </div>
+</div>
+
+<div id="main">
+    <div id="title">동물 대모험</div>
+    <div id="coin">💰 5000</div>
+    <div id="hero">🐶</div>
+    <button id="start">GAME START</button>
+</div>
+
+<div id="hud">
+    <div id="hud-name"></div>
+    <div id="hud-right">
+        <div id="lives">❤️❤️❤️❤️</div>
+    </div>
+</div>
+
+<script>
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+cv.width = innerWidth;
+cv.height = innerHeight;
+
+let state = "setup";
+let hero = "🐶";
+let playerName = "";
+let lives = 4;
+let frame = 0;
+let round = 1;
+
+const player = { x:120, y:innerHeight-140, dy:0, jumps:0, hurt:0 };
+let wolves = [];
+
+document.querySelectorAll(".char").forEach(c=>{
+    c.onclick=()=>{
+        document.querySelectorAll(".char").forEach(x=>x.classList.remove("active"));
+        c.classList.add("active");
+        hero = c.textContent;
+    };
+});
+
+document.getElementById("next").onclick=()=>{
+    const v = document.getElementById("name").value.trim();
+    if(!v) return alert("이름을 입력하세요");
+    playerName = v;
+    document.getElementById("setup").style.display="none";
+    showMain();
+};
+
+function showMain(){
+    state="main";
+    document.getElementById("main").style.display="block";
+    document.getElementById("hero").textContent=hero;
+}
+
+document.getElementById("start").onclick=startGame;
+
+function startGame(){
+    state="play";
+    frame=0; lives=4; round=1;
+    wolves=[];
+    document.getElementById("main").style.display="none";
+    document.getElementById("hud").style.display="block";
+    document.getElementById("hud-name").textContent=playerName;
+    requestAnimationFrame(loop);
+}
+
+addEventListener("touchstart",e=>{
+    e.preventDefault();
+    if(player.jumps<3){
+        player.dy=-14;
+        player.jumps++;
+    }
+},{passive:false});
+
+function loop(){
+    if(state!=="play") return;
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+function update(){
+    frame++;
+    player.dy+=0.8;
+    player.y+=player.dy;
+    if(player.y>innerHeight-140){
+        player.y=innerHeight-140;
+        player.dy=0;
+        player.jumps=0;
+    }
+
+    const spawn = round===2 ? 66 : 90;
+    if(frame%spawn===0){
+        wolves.push({x:innerWidth,y:innerHeight-140});
+    }
+
+    wolves.forEach(w=>w.x-=7);
+
+    wolves.forEach(w=>{
+        if(Math.abs(player.x-w.x)<50 && Math.abs(player.y-w.y)<50){
+            if(player.hurt===0){
+                lives--;
+                player.hurt=30;
+            }
+        }
+    });
+
+    if(player.hurt>0) player.hurt--;
+
+    if(lives<=0){
+        state="main";
+        document.getElementById("hud").style.display="none";
+        showMain();
+    }
+}
+
+function draw(){
+    ctx.fillStyle="#2e7d32";
+    ctx.fillRect(0,0,cv.width,cv.height);
+
+    ctx.font="80px Arial";
+    ["🦌","🐆","🐯","🦜","🦖","🐜","🐻‍❄️","🐰","🐿️"]
+    .forEach((a,i)=>{
+        ctx.fillText(a,(i*180)%cv.width,200+Math.floor(i/4)*140);
+    });
+
+    ctx.font="80px Arial";
+    ctx.fillText(player.hurt>0?"😵":hero,player.x,player.y);
+
+    ctx.font="70px Arial";
+    wolves.forEach(w=>ctx.fillText("🐺",w.x,w.y));
+
+    document.getElementById("lives").textContent="❤️".repeat(lives);
+}
+</script>
+</body>
+</html>
